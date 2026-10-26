@@ -389,6 +389,11 @@ LICENSING_ADD_CATALOGERS=("javascript-package-cataloger" "python-installed-packa
 # build machine, it goes into the builder stage of a Docker image, its
 # behaviour ends up in the artefact, and a copyleft build tool is exactly the
 # thing this script exists to catch. Off by default in syft, on here.
+#
+# The exception is a repository that can say, package by package, that a tool
+# never reaches what it ships: LICENSING_NEVER_SHIPPED. That keeps the tool in
+# the scan and the inventory and takes it out of the verdict, and it is a name
+# the repository writes down, never a scope this script infers.
 LICENSING_SYFT_ENV=(
   "SYFT_GOLANG_SEARCH_LOCAL_MOD_CACHE_LICENSES=true"
   "SYFT_GOLANG_SEARCH_REMOTE_LICENSES=true"
@@ -677,6 +682,56 @@ LICENSING_AUTO_INSTALL="${LICENSING_AUTO_INSTALL:-0}"
 # scope or a prefix to a bare wildcard; "*" here disables the gate.
 # shellcheck disable=SC2034 # read by name_matches through its NAME, as above.
 LICENSING_SELF_NAMES=()
+
+# Dependencies that are real, installed and scanned — and never reach anything
+# this repository distributes. The case it exists for is a repository whose
+# product is not the code its tooling is written in: a smart-contracts
+# repository ships Solidity source, and the TypeScript, tsx and Cucumber it runs
+# its tests with live on a developer's machine and a CI runner and in no
+# artefact anybody receives. Their licences are not a question about the
+# product, and a copyleft test runner failing the gate there is a false positive
+# with no fix short of replacing the test runner.
+#
+# WHY A LIST OF NAMES, and not "every devDependency". syft knows which packages
+# are development-scoped — it is what it prunes when
+# SYFT_JAVASCRIPT_INCLUDE_DEV_DEPENDENCIES is off — and reports none of it:
+# neither a package-lock.json entry nor an installed package.json carries a
+# scope in its output, and the dependency graph it does emit leaves the root's
+# devDependencies out rather than marking them. The scope would be the wrong
+# question even if syft answered it. "devDependencies" says when npm installs a
+# package, not whether it ships: a front-end bundles its dev dependencies into
+# the very file it serves, and a package under "dependencies" can be a CLI that
+# only ever runs in CI. Whether a thing ships is a fact about the build, which
+# only the repository knows, so the repository says so, one name at a time.
+#
+# MATCHED exactly like LICENSING_SELF_NAMES above: the component NAME alone, in
+# every ecosystem, bash globs anchored at both ends, quoted. A name covers every
+# copy of that package in the tree, so a name that is ALSO a runtime dependency
+# somewhere — commander, chalk, anything small and popular — is waived there
+# too. Name the tools, and their transitive dependencies only where one of them
+# fails the gate on its own: the rest pass anyway, and listing them changes
+# nothing but the count.
+#
+#     LICENSING_NEVER_SHIPPED=("@cucumber/*" typescript tsx)
+#
+# WHAT A MATCH DOES. Unlike LICENSING_SELF_NAMES, LICENSING_IGNORE_PATHS or
+# LICENSING_IGNORE_TYPES, the component stays in the inventory: --obligations,
+# --components, --porcelain and the SBOM list it exactly as before, because it
+# IS in the tree, and an inventory that forgets what it was told to stop judging
+# is an inventory that lies. What it leaves is the VERDICT, and all of it —
+# DENY included, which nothing else in this file waives while keeping the
+# component. That is the point (a GPL test runner is the case), and it is why
+# this is a list in the policy file, reviewed like the policy, and not a line
+# in the exceptions file that one reviewer can add. A passing run counts the
+# matches, the deny-listed ones separately; a failing one says how many it did
+# not judge; --verbose names every one; --porcelain writes a "nevershipped"
+# record for each.
+#
+# It changes the verdict and nothing else: `download` still fetches the texts
+# of these licences and the notice file still claims them, which costs a few
+# kilobytes and is never wrong. "*" here turns the gate off. Empty by default,
+# and empty means every dependency is gated exactly as before.
+LICENSING_NEVER_SHIPPED=()
 
 # What to do with a component that ONLY a lockfile mentions — nothing on disk
 # corresponds to it. Almost always a platform-specific optional package the
@@ -3791,7 +3846,12 @@ report_lockfile_only() {
 #   licence  <SPDX id> <components> <duty codes, space separated> <note>
 #   pair     <SPDX id> <component|file|annotation> <name or path> <version> <type>
 #   finding  <DENY|REVIEW> <type> <name> <version> <licences> <where>
+#   nevershipped <type> <name> <version> <licences> <where>
 #   summary  <gated> <deny> <review> <exempt> <lockfile-only>
+#
+# A nevershipped record is a component LICENSING_NEVER_SHIPPED took out of the
+# verdict: no finding was made for it whatever its licence, and it is still
+# counted in <gated>. There are none unless that setting names something.
 #
 # An empty duty-codes field means the licence asks nothing; "?" means nothing
 # is on file for it, which is not the same answer. The second field of a pair
@@ -4329,8 +4389,9 @@ gate_deps() { # gate_deps <mode>
   local type name ver path lics where l OLDIFS bad=0 checked=0 skipped=0 selfskip=0 exempt=0 l denied allowed shown key seen_as
   local ignore_types=" ${LICENSING_IGNORE_TYPES[*]-} "
   local exempt_types=" ${LICENSING_REVIEW_EXEMPT_TYPES[*]-} "
-  local lockfiles="" blind_types="" subskip=0 lockonly=0
+  local lockfiles="" blind_types="" subskip=0 lockonly=0 unshipped=0 unshipped_denied=0
   local lockonly_file="${TMPDIR_RUN}/lockonly"; : > "$lockonly_file"
+  local unshipped_file="${TMPDIR_RUN}/unshipped"; : > "$unshipped_file"
   local deny_file="${TMPDIR_RUN}/deny" review_file="${TMPDIR_RUN}/review"
   local deny_ids_file="${TMPDIR_RUN}/deny_ids"
   LIC_SEEN_FILE="${TMPDIR_RUN}/licences_seen"; : > "$LIC_SEEN_FILE"
@@ -4421,6 +4482,18 @@ gate_deps() { # gate_deps <mode>
     fi
 
     where_from_paths "$path"; where="$WHERE_OUT"
+    # Declared never shipped: out of the verdict, still in the inventory above.
+    # Here, after the licences are read and recorded and BEFORE the DENY branch,
+    # because that is the whole of what the setting does — it answers whether
+    # the licence matters, not what the licence is. The guard keeps the empty
+    # default free: name_matches is an eval per call, and this is per component.
+    if [[ ${#LICENSING_NEVER_SHIPPED[@]} -gt 0 ]] && name_matches "$name" LICENSING_NEVER_SHIPPED; then
+      unshipped=$((unshipped+1))
+      [[ -n "$denied" ]] && unshipped_denied=$((unshipped_denied+1))
+      printf '%s\t%s\t%s\t%s\t%s\n' "$type" "$name" "$ver" "${shown:-none detected}" "$WHERE_ONE" >> "$unshipped_file"
+      vnote "declared never shipped (LICENSING_NEVER_SHIPPED), not judged: ${type} ${name}@${ver} — ${shown:-no licence detected}${denied:+ (deny-listed: ${denied% })} (${WHERE_ONE})"
+      continue
+    fi
     if [[ -n "$denied" ]]; then
       # Every licence found, not only the deny-listed one: a component under
       # two licences is refused on the strength of the whole set, and the set
@@ -4460,6 +4533,11 @@ gate_deps() { # gate_deps <mode>
 
   if [[ "${PORCELAIN:-0}" == 1 ]]; then
     porcelain_findings "$deny_file" "$review_file"
+    # A record type of its own rather than a sixth summary field: v1 promises
+    # that a known record keeps its fields, and a reader doing
+    # `read -r t gated deny review exempt lockonly` would find two numbers in
+    # its last variable. New record types are the documented way to grow.
+    [[ -s "$unshipped_file" ]] && awk -F'\t' '{ printf "nevershipped\t%s\t%s\t%s\t%s\t%s\n", $1, $2, $3, $4, $5 }' "$unshipped_file"
     printf 'summary\t%s\t%s\t%s\t%s\t%s\n' "$checked" \
       "$(wc -l < "$deny_file" | tr -d ' ')" "$(wc -l < "$review_file" | tr -d ' ')" \
       "$exempt" "$lockonly"
@@ -4487,6 +4565,12 @@ gate_deps() { # gate_deps <mode>
     {
       echo
       echo "✗ ${n_deny} deny-listed, ${n_review} unreviewed, out of ${checked} component(s) gated."
+      # Said on a failing run too, and only when the setting matched anything:
+      # a person deciding about the rows above should know which rows they are
+      # not seeing because the policy file said so.
+      if [[ "$unshipped" -gt 0 ]]; then
+        echo "  ${unshipped} of them declared never shipped in ${CONF##*/} (LICENSING_NEVER_SHIPPED) and not judged; --verbose names each."
+      fi
       echo
 
       # Unknown ids split by what you can actually do with each. An SPDX id
@@ -4576,6 +4660,7 @@ INNER
       LC_ALL=C sort -u "$names_file" | head -3 | sed 's|^|    |; s|$|   # reviewed <date>: <licence>, <why it is fine>|'
       echo
       echo "NOT SHIPPED AT ALL (dev tooling, a sample app, generated fixtures):"
+      echo "  LICENSING_NEVER_SHIPPED=(\"@cucumber/*\")    # by NAME: still inventoried, never judged"
       echo "  LICENSING_IGNORE_PATHS=(\"*/fixtures/*\")    # by WHERE it was found; costs no re-scan"
       echo "  LICENSING_EXCLUDE=(\"./path/**\")            # keep it out of the scan entirely"
       echo "  LICENSING_IGNORE_TYPES=(\"<type>\")          # a whole ecosystem"
@@ -4593,6 +4678,10 @@ INNER
   report_lockfile_only
   local extra=""
   [[ $exempt  -gt 0 ]] && extra="${extra}, ${exempt} without licence metadata on a review-exempt type (LICENSING_VERBOSE=1 to list)"
+  if [[ $unshipped -gt 0 ]]; then
+    extra="${extra}, ${unshipped} declared never shipped and not judged"
+    [[ $unshipped_denied -gt 0 ]] && extra="${extra} (${unshipped_denied} under a deny-listed licence)"
+  fi
   [[ $skipped  -gt 0 ]] && extra="${extra}, ${skipped} ignored by type"
   [[ $selfskip -gt 0 ]] && extra="${extra}, ${selfskip} skipped as this project itself"
   [[ $subskip  -gt 0 ]] && extra="${extra}, ${subskip} nested sub-package manifest(s) ignored"
@@ -5439,6 +5528,8 @@ LICENSING_DENY=(
 # --- optional: uncomment what differs from the documented defaults ----------
 # LICENSING_SCAN_TARGET="dir:."           # or "file:go.mod", "dir:src", …
 # LICENSING_SELF_NAMES=("github.com/you/project")  # this project, not a dep
+# LICENSING_NEVER_SHIPPED=("@cucumber/*")  # tooling no artefact contains:
+#                                         # inventoried, never judged, DENY too
 # LICENSING_EXCEPTIONS=".license-exceptions.txt"
 # LICENSING_EXCLUDE=("./testdata/**")     # extra syft --exclude globs
 # LICENSING_IGNORE_TYPES=()               # component types outside the gate
@@ -5612,7 +5703,9 @@ write_exceptions_file() {
 #   LICENSING_ALLOW+=(<SPDX-ID>)
 #
 # and something that is not a dependency at all belongs in
-# LICENSING_SELF_NAMES or LICENSING_IGNORE_PATHS instead. What is left for
+# LICENSING_SELF_NAMES or LICENSING_IGNORE_PATHS instead, and a tool that is
+# a dependency but never ships (a test runner, a linter) in
+# LICENSING_NEVER_SHIPPED, where the policy itself says so. What is left for
 # this file is the genuine one-off: one package, one odd licence, one person
 # who read it.
 #

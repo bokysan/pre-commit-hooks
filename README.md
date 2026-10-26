@@ -780,6 +780,28 @@ LICENSING_REVIEW_EXEMPT_TYPES=("github-action" "github-action-workflow")
 LICENSING_LOCKFILE_ONLY="exempt"
 ```
 
+#### `LICENSING_NEVER_SHIPPED`
+
+_Optional._ Dependencies that are installed and scanned but never reach anything you distribute, such as the test
+runner of a repository whose product is Solidity source. Their licence is not judged at all, so a denied licence does
+not fail the check either. Unlike `LICENSING_SELF_NAMES` and `LICENSING_IGNORE_PATHS`, they stay in the inventory:
+`--obligations`, `--components`, `--porcelain` and `sbom` still list them.
+
+Development dependencies are checked like any other by default, and there is no setting for all of them at once. syft
+does not report which packages are development dependencies, and that would be the wrong test anyway: a bundled
+front-end ships its development dependencies, and a CI-only tool can be a runtime dependency. Name each tool instead.
+
+The names are matched like `LICENSING_SELF_NAMES`: bash globs over the whole component name, in every ecosystem. A name
+covers every copy of that package in the tree, so do not list a package your product also uses. Name the tools, and
+their own dependencies only where one fails the check. A failing run says how many components it did not judge. With
+`--verbose`, a passing run counts them too, and every run names each one.
+
+```bash
+LICENSING_NEVER_SHIPPED=("@cucumber/*" typescript tsx)
+```
+
+Default: none.
+
 #### `LICENSING_EXCEPTIONS`
 
 _Optional._ Where the reviewed-components file is, relative to the repository root.
@@ -1172,11 +1194,13 @@ duty     <code> <what it obliges you to do>
 licence  <SPDX id> <components> <duty codes> <note>
 pair     <SPDX id> <component|file|annotation> <name> <version> <type>
 finding  <DENY|REVIEW> <type> <name> <version> <licences> <where>
+nevershipped <type> <name> <version> <licences> <where>
 summary  <gated> <deny> <review> <exempt> <lockfile-only>
 ```
 
-An empty duty-codes field means the licence asks nothing; `?` means nothing is recorded for it. Ignore record types you
-do not know, or pin the format with `--porcelain=v1`.
+An empty duty-codes field means the licence asks nothing; `?` means nothing is recorded for it. A `nevershipped` record
+is a component `LICENSING_NEVER_SHIPPED` matched: it has no finding whatever its licence, and is counted in `<gated>`.
+Ignore record types you do not know, or pin the format with `--porcelain=v1`.
 
 ## Exit codes: 0 passed, 1 violation, 2 cannot run
 
