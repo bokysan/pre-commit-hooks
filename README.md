@@ -5,13 +5,18 @@ SPDX-License-Identifier: CC-BY-4.0
 
 # pre-commit-hooks
 
-[pre-commit](https://pre-commit.com) hooks for checking a project's licensing.
+[pre-commit](https://pre-commit.com) hooks, in two sets:
 
-The main hook, `licensing`, runs `licensing.sh` on every commit. It checks that every third-party dependency has a
-licence your policy allows, and that every file in the repository has SPDX copyright and licence information, as
-[REUSE](https://reuse.software) defines it. The same scan can also write an SPDX SBOM.
+- **Licensing hooks** check that every third-party dependency has a licence your policy allows, and that every file has
+  SPDX copyright and licence information, as [REUSE](https://reuse.software) defines it. The same scan can write an
+  SPDX SBOM. All of them run `licensing.sh`.
+- **General hooks** clean up text files, whatever the project's language.
 
 Repository: <https://github.com/bokysan/pre-commit-hooks>.
+
+## Hooks in this repository
+
+### Licensing hooks
 
 | Hook                 | What it does                                                                                                                            |
 | :------------------- | :-------------------------------------------------------------------------------------------------------------------------------------- |
@@ -19,13 +24,46 @@ Repository: <https://github.com/bokysan/pre-commit-hooks>.
 | `licensing-init`     | Manual stage. Writes a starter `.licensing.conf`, `REUSE.toml` and `.license-exceptions.txt`. Never overwrites a file.                  |
 | `licensing-download` | Manual stage. Updates `LICENSES/` and the generated part of `REUSE.toml` after a dependency change.                                     |
 | `licensing-sbom`     | Manual stage. Writes `sbom.spdx.json` from the same inventory the check uses.                                                           |
-| `licensing-cli`      | Manual stage. The script with no command, for any other command line you give it in `args:`.                                            |
+| `licensing-cli`      | Manual stage. The script with no command, for any other command line you give it in `args:`.                                           |
 
-One hook has nothing to do with licensing:
+### General hooks
 
-| Hook                      | What it does                                                                                                        |
-| :------------------------ | :------------------------------------------------------------------------------------------------------------------ |
-| `strip-zero-width-spaces` | Runs on the text files you commit. Deletes every zero width space (U+200B) from them. See the section further down. |
+| Hook                      | What it does                                                                                                                               |
+| :------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------- |
+| `strip-zero-width-spaces` | Runs on the text files you commit. Deletes every zero width space (U+200B). [Details](#strip-zero-width-spaces-from-the-files-you-commit). |
+
+## Strip zero width spaces from the files you commit
+
+Text pasted from a chat window or a web page can carry zero width spaces (U+200B). They are invisible, but they break
+search, diffs and copy-paste. `strip-zero-width-spaces` deletes them from the files you commit:
+
+```yaml
+repos:
+  - repo: https://github.com/bokysan/pre-commit-hooks
+    rev: v1.41.0
+    hooks:
+      - id: strip-zero-width-spaces
+```
+
+The hook rewrites a file only when it contains a zero width space, and prints its name. When it changes a file, it
+exits with 1 and the commit stops, as with the other fixer hooks. Stage the files again and commit.
+
+Files already in the repository are checked only when you change them. To clean them all at once, run:
+
+```sh
+pre-commit run strip-zero-width-spaces --all-files
+```
+
+The hook deletes U+200B and nothing else. U+200C and U+200D stay, because Persian, Indic scripts and emoji need them.
+U+2060 and a byte-order mark at the start of a file stay too. Line endings and the final newline stay as they are. A
+file that is not UTF-8 is left alone with a warning, and a symbolic link is skipped. pre-commit passes only text files,
+never images, PDFs or fonts.
+
+The hook needs `python3` on `PATH`. Put it before your formatters in `.pre-commit-config.yaml`, so they see the clean
+text. Use `exclude:` for text you must not change, such as vendored files.
+
+A page that needs a zero width space, for example to let a long URL wrap, can say so without the character itself: in
+Typst write `#sym.zws` or `\u{200B}`, in HTML `&#8203;`. These are plain ASCII, and the hook leaves them alone.
 
 ## Licences a scanner cannot see, and how licensing.sh finds them
 
@@ -63,39 +101,6 @@ The result is used for:
   what it obliges you to do: keep the copyright notice, ship the NOTICE file, publish your changes, and so on. It is a
   general guide to help you keep up with your obligations; read each licence nevertheless.
 - **a complete SPDX SBOM**, which tools like [grype](https://github.com/anchore/grype) can scan for vulnerabilities.
-
-## Strip zero width spaces from the files you commit
-
-Text pasted from a chat window or a web page can carry zero width spaces (U+200B). They are invisible, but they break
-search, diffs and copy-paste. `strip-zero-width-spaces` deletes them from the files you commit:
-
-```yaml
-repos:
-  - repo: https://github.com/bokysan/pre-commit-hooks
-    rev: v1.41.0
-    hooks:
-      - id: strip-zero-width-spaces
-```
-
-The hook rewrites a file only when it contains a zero width space, and prints its name. When it changes a file, it
-exits with 1 and the commit stops, as with the other fixer hooks. Stage the files again and commit.
-
-Files already in the repository are checked only when you change them. To clean them all at once, run:
-
-```sh
-pre-commit run strip-zero-width-spaces --all-files
-```
-
-The hook deletes U+200B and nothing else. U+200C and U+200D stay, because Persian, Indic scripts and emoji need them.
-U+2060 and a byte-order mark at the start of a file stay too. Line endings and the final newline stay as they are. A
-file that is not UTF-8 is left alone with a warning, and a symbolic link is skipped. pre-commit passes only text files,
-never images, PDFs or fonts.
-
-The hook needs `python3` on `PATH`. Put it before your formatters in `.pre-commit-config.yaml`, so they see the clean
-text. Use `exclude:` for text you must not change, such as vendored files.
-
-A page that needs a zero width space, for example to let a long URL wrap, can say so without the character itself: in
-Typst write `#sym.zws` or `\u{200B}`, in HTML `&#8203;`. These are plain ASCII, and the hook leaves them alone.
 
 ## Tasks and the command for each
 
@@ -1258,7 +1263,7 @@ pre-commit run --all-files                                       # all checks
 bats tests                                                       # ~30 s, also runs on pre-push and in CI
 ```
 
-This repository checks itself: `.pre-commit-config.yaml` runs `./licensing.sh` on its own files. `scripts/check-docs.sh`
+This repository checks itself: `.pre-commit-config.yaml` runs its own hooks on its own files. `scripts/check-docs.sh`
 fails when this README and `licensing.sh` disagree about a setting, option, command, hook or default file. Commits
 follow [Conventional Commits](https://www.conventionalcommits.org). See [CONTRIBUTING.md](CONTRIBUTING.md) for
 versioning and releases.
