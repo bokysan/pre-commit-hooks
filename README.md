@@ -21,6 +21,12 @@ Repository: <https://github.com/bokysan/pre-commit-hooks>.
 | `licensing-sbom`     | Manual stage. Writes `sbom.spdx.json` from the same inventory the check uses.                                                           |
 | `licensing-cli`      | Manual stage. The script with no command, for any other command line you give it in `args:`.                                            |
 
+One hook has nothing to do with licensing:
+
+| Hook                      | What it does                                                                                                        |
+| :------------------------ | :------------------------------------------------------------------------------------------------------------------ |
+| `strip-zero-width-spaces` | Runs on the text files you commit. Deletes every zero width space (U+200B) from them. See the section further down. |
+
 ## Licences a scanner cannot see, and how licensing.sh finds them
 
 A licence scanner such as [syft](https://github.com/anchore/syft) reports the licences it can see in your repository. In
@@ -58,6 +64,32 @@ The result is used for:
   general guide to help you keep up with your obligations; read each licence nevertheless.
 - **a complete SPDX SBOM**, which tools like [grype](https://github.com/anchore/grype) can scan for vulnerabilities.
 
+## Strip zero width spaces from the files you commit
+
+Text pasted from a chat window or a web page can carry zero width spaces (U+200B). They are invisible, but they break
+search, diffs and copy-paste. `strip-zero-width-spaces` deletes them from the files you commit:
+
+```yaml
+repos:
+  - repo: https://github.com/bokysan/pre-commit-hooks
+    rev: v1.41.0
+    hooks:
+      - id: strip-zero-width-spaces
+```
+
+The hook rewrites a file only when it contains a zero width space, and prints its name. It exits with 1 when it changed
+a file, as the other fixer hooks do. Stage the files again and commit again.
+
+The hook deletes U+200B and nothing else. U+200C and U+200D stay, because Persian, Indic scripts and emoji need them.
+U+2060 and a byte-order mark at the start of a file stay too. Line endings and the final newline stay as they are. A
+file that is not UTF-8 is left alone with a warning. pre-commit passes only text files, never images, PDFs or fonts.
+
+The hook needs `python3` on `PATH`. Put it before your formatters in `.pre-commit-config.yaml`, so they see the clean
+text. Use `exclude:` for text you must not change, such as vendored files.
+
+A page that needs a zero width space, for example to let a long URL wrap, can say so without the character itself: in
+Typst write `#sym.zws` or `\u{200B}`, in HTML `&#8203;`. These are plain ASCII, and the hook leaves them alone.
+
 ## Tasks and the command for each
 
 | Task                                                                              | Command               | Result                                                                                                                   |
@@ -75,7 +107,7 @@ The result is used for:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/bokysan/pre-commit-hooks
-    rev: v1.40.1
+    rev: v1.41.0
     hooks:
       - id: licensing # runs on every commit
       - id: licensing-init # the rest run only when you ask

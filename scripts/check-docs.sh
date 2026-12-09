@@ -269,7 +269,7 @@ while read -r c; do
     <<<"$hook_entries" || fail "command ${c} has no hook in ${HOOKS} whose entry runs 'licensing.sh ${c}'"
 done <<<"$script_commands"
 while IFS=$'\t' read -r id entry; do
-  [[ -z "$id" ]] && continue
+  [[ -z "$id" || "$id" != licensing* ]] && continue   # other hooks (strip-zero-width-spaces) do not run licensing.sh
   read -r -a words <<<"$entry"
   if [[ "${words[0]:-}" != licensing.sh ]]; then
     fail "hook ${id} runs '${words[0]:-nothing}', not licensing.sh"; continue

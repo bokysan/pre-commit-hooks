@@ -53,3 +53,15 @@
   stages: [manual]
   always_run: true
   pass_filenames: false
+
+# Not a licensing hook: a text hygiene fixer that lives here with the owner's others.
+- id: strip-zero-width-spaces
+  name: strip zero width spaces (U+200B) from touched text files
+  description: >-
+    Deletes U+200B (ZERO WIDTH SPACE) from the text files pre-commit passes,
+    rewrites them in place and exits 1 so the commit stops and you re-stage.
+    Leaves U+200C, U+200D, U+2060 and a leading U+FEFF alone, and leaves files
+    that are not UTF-8 alone with a warning. Needs python3 on PATH.
+  entry: strip-zero-width-spaces.py
+  language: script
+  types: [text]
