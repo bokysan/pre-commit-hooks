@@ -62,6 +62,6 @@
     rewrites them in place and exits 1 so the commit stops and you re-stage.
     Leaves U+200C, U+200D, U+2060 and a leading U+FEFF alone, and leaves files
     that are not UTF-8 alone with a warning. Needs python3 on PATH.
-  entry: strip-zero-width-spaces.py
+  entry: hooks/strip-zero-width-spaces.py
   language: script
   types: [text]

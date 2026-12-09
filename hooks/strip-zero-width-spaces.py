@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Bojan Čekrlić
 # SPDX-License-Identifier: MPL-2.0
 #
-# strip-zero-width-spaces.py FILE...: delete every U+200B (ZERO WIDTH SPACE)
+# hooks/strip-zero-width-spaces.py FILE...: delete every U+200B (ZERO WIDTH SPACE)
 # from the files pre-commit passes. Nothing else is touched: not U+200C or
 # U+200D (meaningful in Persian, Indic scripts and emoji), not U+2060, not a
 # U+FEFF byte-order mark. A file with no U+200B is never opened for writing; a

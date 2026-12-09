@@ -6,7 +6,7 @@
 # leaves every file without one byte for byte as it was.
 
 setup() {
-  HOOK="${BATS_TEST_DIRNAME}/../strip-zero-width-spaces.py"
+  HOOK="${BATS_TEST_DIRNAME}/../hooks/strip-zero-width-spaces.py"
   DIR="$(mktemp -d)"
 }
 
@@ -60,4 +60,50 @@ teardown() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"not UTF-8"* ]] || false
   cmp "$DIR/i.png" "$DIR/copy"
+}
+
+@test "a rewritten file keeps its mode" {
+  printf '#!/bin/sh\necho a\xe2\x80\x8bb\n' > "$DIR/x.sh"
+  chmod 755 "$DIR/x.sh"
+  run python3 "$HOOK" "$DIR/x.sh"
+  [ "$status" -eq 1 ]
+  [ -x "$DIR/x.sh" ]
+  [ "$(tail -n1 "$DIR/x.sh")" = "echo ab" ]
+}
+
+@test "a symlink is skipped and its target left alone" {
+  printf 'a\xe2\x80\x8bb\n' > "$DIR/target.md"
+  cp "$DIR/target.md" "$DIR/copy"
+  ln -s target.md "$DIR/link.md"
+  run python3 "$HOOK" "$DIR/link.md"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+  cmp "$DIR/target.md" "$DIR/copy"
+}
+
+@test "a file it cannot write is warned about, and the other files are still fixed" {
+  [ "$(id -u)" -ne 0 ] || skip "root can write a read-only file"
+  printf 'a\xe2\x80\x8bb\n' > "$DIR/ro.md"
+  chmod 444 "$DIR/ro.md"
+  printf 'c\xe2\x80\x8bd\n' > "$DIR/rw.md"
+  run python3 "$HOOK" "$DIR/ro.md" "$DIR/rw.md"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"warning: $DIR/ro.md"* ]] || false
+  [[ "$output" == *"stripped zero-width spaces: $DIR/rw.md"* ]] || false
+  [ "$(cat "$DIR/rw.md")" = "cd" ]
+}
+
+@test "only the files that held U+200B are named" {
+  printf 'a\xe2\x80\x8bb\n' > "$DIR/dirty.md"
+  printf 'clean\n' > "$DIR/clean.md"
+  run python3 "$HOOK" "$DIR/clean.md" "$DIR/dirty.md"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"dirty.md"* ]] || false
+  [[ "$output" != *"clean.md"* ]] || false
+}
+
+@test "no files: exit 0, no output" {
+  run python3 "$HOOK"
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
 }

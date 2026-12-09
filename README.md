@@ -77,12 +77,19 @@ repos:
       - id: strip-zero-width-spaces
 ```
 
-The hook rewrites a file only when it contains a zero width space, and prints its name. It exits with 1 when it changed
-a file, as the other fixer hooks do. Stage the files again and commit again.
+The hook rewrites a file only when it contains a zero width space, and prints its name. When it changes a file, it
+exits with 1 and the commit stops, as with the other fixer hooks. Stage the files again and commit.
+
+Files already in the repository are checked only when you change them. To clean them all at once, run:
+
+```sh
+pre-commit run strip-zero-width-spaces --all-files
+```
 
 The hook deletes U+200B and nothing else. U+200C and U+200D stay, because Persian, Indic scripts and emoji need them.
 U+2060 and a byte-order mark at the start of a file stay too. Line endings and the final newline stay as they are. A
-file that is not UTF-8 is left alone with a warning. pre-commit passes only text files, never images, PDFs or fonts.
+file that is not UTF-8 is left alone with a warning, and a symbolic link is skipped. pre-commit passes only text files,
+never images, PDFs or fonts.
 
 The hook needs `python3` on `PATH`. Put it before your formatters in `.pre-commit-config.yaml`, so they see the clean
 text. Use `exclude:` for text you must not change, such as vendored files.
