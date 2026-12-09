@@ -1258,9 +1258,9 @@ Ignore record types you do not know, or pin the format with `--porcelain=v1`.
 
 ```sh
 mise install                                                     # pinned tools
-pre-commit install --install-hooks -t pre-commit -t commit-msg -t pre-push
+pre-commit install --install-hooks -t pre-commit -t commit-msg
 pre-commit run --all-files                                       # all checks
-bats tests                                                       # ~30 s, also runs on pre-push and in CI
+bats tests                                                       # ~30 s; runs on commits to licensing.sh, hooks/, tests/ and in CI
 ```
 
 This repository checks itself: `.pre-commit-config.yaml` runs its own hooks on its own files. `scripts/check-docs.sh`

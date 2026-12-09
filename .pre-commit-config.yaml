@@ -6,7 +6,7 @@
 # .pre-commit-hooks.yaml, run straight from the working tree.
 # Tool versions are pinned in mise.toml. Setup:
 #   mise install
-#   pre-commit install --install-hooks -t pre-commit -t commit-msg -t pre-push
+#   pre-commit install --install-hooks -t pre-commit -t commit-msg
 default_stages: [pre-commit]
 
 repos:
@@ -93,10 +93,11 @@ repos:
         files: '^tests/.*\.bats$'
 
       - id: bats
-        name: bats (licensing.sh behaviour tests)
-        description: ~30 s; runs before a push and in CI, not on every commit.
+        name: bats (behaviour tests of licensing.sh and hooks/)
+        description: >-
+          ~30 s; runs on a commit that touches licensing.sh, hooks/ or tests/,
+          and in CI. Not on push: GitHub drops the idle connection while it runs.
         entry: bats tests
         language: system
-        stages: [pre-push]
-        always_run: true
+        files: '^(licensing\.sh|hooks/|tests/)'
         pass_filenames: false

@@ -7,7 +7,7 @@ SPDX-License-Identifier: CC-BY-4.0
 
 ## Gates
 
-`pre-commit run --all-files` runs everything CI runs: whitespace and YAML hygiene, `shellcheck --severity=style`, `actionlint`, the version check, the documentation check (`scripts/check-docs.sh`), and this repository's own `licensing` hook. `bats tests` runs the behaviour tests (pre-push stage and CI). The commit-msg stage enforces Conventional Commits: `<type>[(scope)][!]: <description>` with type one of `feat fix perf refactor test docs build ci chore style revert`.
+`pre-commit run --all-files` runs everything CI runs: whitespace and YAML hygiene, `shellcheck --severity=style`, `actionlint`, the version check, the documentation check (`scripts/check-docs.sh`), and this repository's own `licensing` hook. `bats tests` runs the behaviour tests (on a commit that touches `licensing.sh`, `hooks/` or `tests/`, and in CI). The commit-msg stage enforces Conventional Commits: `<type>[(scope)][!]: <description>` with type one of `feat fix perf refactor test docs build ci chore style revert`.
 
 ## Tests
 
