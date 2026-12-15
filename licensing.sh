@@ -3645,6 +3645,30 @@ ${walked}
 EOF
   manifests="${manifests%$'\n'}"
   [[ "${#nested[@]}" -gt 0 ]] && vnote "preflight: ${#nested[@]} nested checkout(s) are not this one's: ${nested[*]}"
+
+  # What the scan leaves out, the preflight leaves out: a manifest git ignores
+  # (a tool's download cache, such as an Ansible collection under .ansible/)
+  # is not this repository's, unless LICENSING_INCLUDE_GITIGNORED names one of
+  # its path components. git check-ignore answers for untracked paths only, so
+  # a tracked manifest stays whatever .gitignore says.
+  if [[ "$LICENSING_EXCLUDE_GITIGNORED" == 1 && -n "$manifests" ]]; then
+    local ignored kept="" comp keep
+    ignored="$(printf '%s\n' "$manifests" | git check-ignore --stdin 2>/dev/null || true)"
+    while IFS= read -r line; do
+      [[ -z "$line" ]] && continue
+      if grep -qxF -- "$line" <<< "$ignored"; then
+        keep=0
+        for comp in ${LICENSING_INCLUDE_GITIGNORED[@]+"${LICENSING_INCLUDE_GITIGNORED[@]}"}; do
+          case "/${line#./}" in */"${comp}"/*) keep=1; break ;; esac
+        done
+        [[ "$keep" == 0 ]] && { vnote "preflight: gitignored, skipped: ${line#./}"; continue; }
+      fi
+      kept="${kept}${line}"$'\n'
+    done <<EOF
+${manifests}
+EOF
+    manifests="${kept%$'\n'}"
+  fi
   [[ -z "$manifests" ]] && return 0
 
   # One record per uninstalled location, unit-separated: an empty command field

@@ -889,9 +889,9 @@ LICENSING_SCAN_TARGET="dir:."
 
 #### `LICENSING_EXCLUDE_GITIGNORED` and `LICENSING_INCLUDE_GITIGNORED`
 
-_Optional._ What git ignores is not scanned, except directories named in `LICENSING_INCLUDE_GITIGNORED`, because
-installed packages and their licences live there. Add the directory your package manager installs into if it is not
-listed, such as `bower_components`.
+_Optional._ What git ignores is neither scanned nor checked for installed packages, except directories named in
+`LICENSING_INCLUDE_GITIGNORED`, because installed packages and their licences live there. Add the directory your package
+manager installs into if it is not listed, such as `bower_components`.
 
 Defaults:
 
