@@ -40,7 +40,7 @@ search, diffs and copy-paste. `strip-zero-width-spaces` deletes them from the fi
 ```yaml
 repos:
   - repo: https://github.com/bokysan/pre-commit-hooks
-    rev: v1.41.0
+    rev: v1.41.2
     hooks:
       - id: strip-zero-width-spaces
 ```
@@ -119,7 +119,7 @@ The result is used for:
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/bokysan/pre-commit-hooks
-    rev: v1.41.0
+    rev: v1.41.2
     hooks:
       - id: licensing # runs on every commit
       - id: licensing-init # the rest run only when you ask

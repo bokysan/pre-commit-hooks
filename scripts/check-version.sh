@@ -20,7 +20,12 @@ if [[ "$(wc -l <<<"$versions" | tr -d ' ')" != 1 ]]; then
     exit 1
 fi
 
-tag="${1:-$(git describe --tags --exact-match 2>/dev/null || true)}"
+# The exact tag at HEAD is the version of HEAD's README only. A README edited
+# since is the next release's bump, committed on top of the tag.
+tag="${1:-}"
+if [[ -z "$tag" ]] && git diff --quiet HEAD -- README.md 2>/dev/null; then
+    tag="$(git describe --tags --exact-match 2>/dev/null || true)"
+fi
 if [[ -n "$tag" && "$tag" != "$versions" ]]; then
     echo "FAIL: tag '${tag}' but README.md tells users to pin '${versions}'."
     exit 1
